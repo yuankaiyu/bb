@@ -25,7 +25,7 @@
     "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
     "lint": "oxlint --ignore-pattern node_modules --ignore-pattern dist .",
     "test": "vitest run --config vitest.config.ts",
-    "prepare:bundled": "bb-plugin-build prepare-bundled"
+    "prepare:bundled": "node ../../packages/plugin-build/bin/bb-plugin-build.mjs prepare-bundled"
   },
   "dependencies": {
     "@bb/shared-ui": "workspace:*",
