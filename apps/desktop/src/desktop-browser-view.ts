@@ -498,8 +498,41 @@ function microphoneOrigin(url: string): string | null {
   }
 }
 
-function isAllowedBrowserPermission(permission: string): boolean {
-  return permission === "clipboard-sanitized-write";
+// Okta FastPass talks to the Okta Verify app on 127.0.0.1 and checks the Local
+// Network Access permission before it tries, so Okta sign-in origins get
+// loopback access. LAN access ("local-network") stays denied everywhere.
+const LOOPBACK_PERMISSIONS = new Set([
+  "local-network-access",
+  "loopback-network",
+]);
+const LOOPBACK_SIGN_IN_DOMAINS = [
+  "okta.com",
+  "oktapreview.com",
+  "okta-emea.com",
+];
+
+function isLoopbackSignInOrigin(url: string | undefined): boolean {
+  if (url === undefined) return false;
+  try {
+    const { protocol, hostname } = new URL(url);
+    return (
+      protocol === "https:" &&
+      LOOPBACK_SIGN_IN_DOMAINS.some((domain) => hostname.endsWith(`.${domain}`))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedBrowserPermission(
+  permission: string,
+  requestingUrl: string | undefined,
+): boolean {
+  return (
+    permission === "clipboard-sanitized-write" ||
+    (LOOPBACK_PERMISSIONS.has(permission) &&
+      isLoopbackSignInOrigin(requestingUrl))
+  );
 }
 
 export function createDesktopBrowserViewManager(
@@ -833,7 +866,9 @@ export function createDesktopBrowserViewManager(
     browserSession.setPermissionRequestHandler(
       (wc, permission, callback, details) => {
         if (permission !== "media") {
-          callback(isAllowedBrowserPermission(permission));
+          callback(
+            isAllowedBrowserPermission(permission, details.requestingUrl),
+          );
           return;
         }
         const origin = microphoneOrigin(details.requestingUrl);
@@ -879,7 +914,7 @@ export function createDesktopBrowserViewManager(
     );
     browserSession.setPermissionCheckHandler(
       (wc, permission, requestingOrigin, details) =>
-        isAllowedBrowserPermission(permission) ||
+        isAllowedBrowserPermission(permission, requestingOrigin) ||
         (permission === "media" &&
           wc !== null &&
           !wc.isDestroyed() &&

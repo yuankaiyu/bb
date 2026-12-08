@@ -4893,6 +4893,53 @@ describe("DesktopBrowserViewManager", () => {
     }
     expect(requestGrants).toEqual([true, false, false, false, false]);
   });
+
+  it("grants loopback network access only to Okta sign-in origins", () => {
+    const manager = createDesktopBrowserViewManager({
+      partition: "persist:test",
+    });
+    const hostWindow = new FakeHostWindow({
+      contentBounds: { width: 700, height: 450 },
+      webContentsId: 74,
+    });
+    attachBrowserTab({
+      manager,
+      hostWindow,
+      tabId: "browser:a",
+      url: "https://rbx.okta.com/",
+    });
+    const fakeSession = electronMock.fakeSessions.at(-1)!;
+    const check = fakeSession.permissionCheckHandler!;
+    const request = fakeSession.permissionRequestHandler!;
+    const cases: [string, string, boolean][] = [
+      ["local-network-access", "https://rbx.okta.com", true],
+      ["loopback-network", "https://rbx.okta.com", true],
+      ["loopback-network", "https://acme.oktapreview.com", true],
+      ["loopback-network", "https://acme.okta-emea.com", true],
+      ["local-network", "https://rbx.okta.com", false],
+      ["local-network-access", "http://rbx.okta.com", false],
+      ["local-network-access", "https://okta.com.evil.example", false],
+      ["local-network-access", "https://evilokta.com", false],
+      ["local-network-access", "https://example.com", false],
+      ["notifications", "https://rbx.okta.com", false],
+    ];
+    for (const [permission, origin, expected] of cases) {
+      expect(check(null, permission, origin), `${permission} ${origin}`).toBe(
+        expected,
+      );
+      let granted: boolean | undefined;
+      request(
+        requireFakeView(0).webContents,
+        permission,
+        (value) => {
+          granted = value;
+        },
+        { requestingUrl: `${origin}/signin`, isMainFrame: true },
+      );
+      expect(granted, `${permission} ${origin}`).toBe(expected);
+    }
+    expect(check(null, "local-network-access")).toBe(false);
+  });
 });
 describe("hidden browser retention", () => {
   const SWEEP_MS = 30_000;
